@@ -12,8 +12,9 @@ build/
 .env
 .env*.local
 
-# Local runtime state (optional: keep or ignore)
-# data/dashboard-state.json
+# Local private runtime state
+/data/dashboard-state.json
+/data/.dashboard-*.tmp
 
 # OS / Editor
 .DS_Store

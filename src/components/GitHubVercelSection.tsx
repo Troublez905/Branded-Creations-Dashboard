@@ -60,9 +60,31 @@ export function GitHubVercelSection({
   onRefreshOps,
   onUpdateSettings,
 }: GitHubVercelSectionProps) {
-  const [githubTokenInput, setGithubTokenInput] = useState("");
-  const [vercelTokenInput, setVercelTokenInput] = useState("");
   const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
+
+  type Ticket = { number: number; title: string; url: string };
+  const [items, setItems] = useState<{ repo: string; issues: Ticket[]; pulls: Ticket[] } | null>(null);
+  const [logs, setLogs] = useState<{ id: string; lines: string[] } | null>(null);
+  const [actionMessage, setActionMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const operate = async (path: string, action: "items" | "logs" | "redeploy", key: string) => {
+    if (busy) return;
+    if (action === "redeploy" && !window.confirm("Redeploy this exact preview build? Production cannot be redeployed here.")) return;
+    setBusy(true);
+    setActionMessage("");
+    if (action === "items") setItems(null);
+    if (action === "logs") setLogs(null);
+    try {
+      const response = await fetch(path, action === "redeploy" ? {method:"POST", headers:{"Content-Type":"application/json"},body:JSON.stringify({id:key,confirm:"redeploy-preview"})} : {cache:"no-store"});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Request failed.");
+      if (action === "items") setItems({repo:key,issues:data.issues,pulls:data.pulls});
+      if (action === "logs") setLogs({id:key,lines:data.lines});
+      if (action === "redeploy") { setActionMessage("Preview redeploy requested."); onRefreshOps(); }
+    } catch (error) { setActionMessage(error instanceof Error ? error.message : "Request could not be completed."); }
+    finally { setBusy(false); }
+  };
+  const actionClass = "rounded border border-zinc-700 px-2 py-1 text-xs text-cyan-200 disabled:opacity-40";
 
   const handleCopy = async (id: string, text: string) => {
     try {
@@ -108,10 +130,7 @@ vercel --prod`;
 
             <button
               onClick={() =>
-                onRefreshOps({
-                  githubToken: githubTokenInput.trim() || undefined,
-                  vercelToken: vercelTokenInput.trim() || undefined,
-                })
+                onRefreshOps()
               }
               disabled={loadingOps}
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#C6FF00] px-3.5 py-2 text-xs font-semibold text-black hover:bg-[#d8ff4d] disabled:opacity-60"
@@ -173,33 +192,18 @@ vercel --prod`;
                 {vercelError ||
                   (vercelConnected
                     ? `${vercelProjects.length} projects & ${vercelDeployments.length} recent builds.`
-                    : "Paste a Vercel token below or add VERCEL_TOKEN to .env.local.")}
+                    : "Set VERCEL_TOKEN in the server environment.")}
               </p>
             </div>
           </div>
 
-          {/* Session Token Tester (Optional, never written to repo) */}
+          {/* Connection display settings */}
           <div className="mt-4 rounded-xl border border-zinc-800/80 bg-[#0B0D14] p-3.5">
             <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-zinc-200">
               <KeyRound className="h-3.5 w-3.5 text-[#00E5FF]" />
               Quick Session Tokens (for live testing — or set in Vercel Env Vars)
             </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <input
-                type="password"
-                value={githubTokenInput}
-                onChange={(e) => setGithubTokenInput(e.target.value)}
-                placeholder="Optional GITHUB_TOKEN (unlocks private repos)"
-                className="rounded-lg border border-zinc-800 bg-[#10121A] px-3 py-1.5 font-mono text-xs text-white placeholder-zinc-500 focus:border-[#C6FF00] focus:outline-none"
-              />
-              <input
-                type="password"
-                value={vercelTokenInput}
-                onChange={(e) => setVercelTokenInput(e.target.value)}
-                placeholder="VERCEL_TOKEN (from vercel.com/account/tokens)"
-                className="rounded-lg border border-zinc-800 bg-[#10121A] px-3 py-1.5 font-mono text-xs text-white placeholder-zinc-500 focus:border-[#00E5FF] focus:outline-none"
-              />
-            </div>
+
             <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
               <span>GitHub User:</span>
               <input
@@ -298,6 +302,15 @@ vercel --prod`;
           </div>
         </div>
       </div>
+
+      <section className="space-y-3 rounded-xl border border-zinc-800 bg-[#10121A] p-4">
+        <h2 className="font-semibold text-white">Repository work and build actions</h2>
+        <div className="flex flex-wrap gap-2">{repos.map(repo => <button key={repo.id} disabled={busy} className={actionClass} onClick={() => operate("/api/github/work-items?repo="+encodeURIComponent(repo.fullName),"items",repo.fullName)}>{repo.name}: Issues / PRs</button>)}</div>
+        {items && <div className="space-y-1 text-xs"><p className="font-semibold text-white">{items.repo} · up to 30 recent open items per list</p>{["Issues","Pull requests"].map((label,index) => <div key={label}><h3 className="text-zinc-300">{label}</h3>{(index ? items.pulls : items.issues).map(item => <a className="block text-cyan-200" key={item.number} href={item.url} target="_blank" rel="noreferrer">#{item.number} {item.title}</a>)}{!(index ? items.pulls : items.issues).length && <p className="text-zinc-400">No open results.</p>}</div>)}</div>}
+        <div className="space-y-1">{vercelDeployments.map(dep => <div key={dep.uid} className="flex flex-wrap items-center gap-2 text-xs text-zinc-300"><span>{dep.name} · {dep.state} · {dep.branch || dep.uid}</span><button disabled={busy} className={actionClass} onClick={() => operate("/api/vercel/redeploy?id="+encodeURIComponent(dep.uid),"logs",dep.uid)}>View build log</button>{dep.target === "preview" && <button disabled={busy} className={actionClass} onClick={() => operate("/api/vercel/redeploy","redeploy",dep.uid)}>Trigger preview redeploy</button>}</div>)}</div>
+        {logs && <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded bg-black p-3 text-xs text-zinc-200" aria-label={"Build log for "+logs.id}>{logs.lines.join("\n") || "No build lines returned."}</pre>}
+        <p role="status" className="text-xs text-zinc-300">{busy ? "Working…" : actionMessage}</p>
+      </section>
 
       {/* Bottom Split: GitHub Repos + Vercel Deployments */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

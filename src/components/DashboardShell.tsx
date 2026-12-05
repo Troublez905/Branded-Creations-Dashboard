@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Check,
   Download,
@@ -15,7 +15,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { INITIAL_DASHBOARD_STATE, computeProjectProgress } from "@/lib/seed-data";
+import { INITIAL_DASHBOARD_STATE, computeProjectProgress, withSeedProjectLinks } from "@/lib/seed-data";
 import type {
   DashboardState,
   GitHubCommitSummary,
@@ -27,6 +27,7 @@ import type {
   VercelDeploymentSummary,
   VercelProjectSummary,
 } from "@/lib/types";
+import StudioAccess from "@/components/StudioAccess";
 import { OverviewSection } from "./OverviewSection";
 import { ProjectsSection } from "./ProjectsSection";
 import { PromptStudioSection } from "./PromptStudioSection";
@@ -43,10 +44,10 @@ export function DashboardShell() {
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(
     INITIAL_DASHBOARD_STATE.projects[0]?.id || null
   );
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">(
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">(
     "idle"
   );
-  const [persistenceMode, setPersistenceMode] = useState<string>("disk");
+  const [persistenceMode, setPersistenceMode] = useState<string>("loading");
   const [copiedReport, setCopiedReport] = useState(false);
 
   // Prompt prefill when jumping from Projects or News Hub
@@ -87,74 +88,79 @@ export function DashboardShell() {
   const [vercelError, setVercelError] = useState<string | undefined>();
   const [loadingOps, setLoadingOps] = useState(false);
 
-  // Load initial state from /api/state (disk) or localStorage
+  const changed = useRef(false);
+  const currentSave = useRef(Promise.resolve());
+  const revision = useRef<string | null>(null);
+  const dirtyAfterConflict = useRef(false);
+
   useEffect(() => {
-    let mounted = true;
+    const controller = new AbortController();
     async function loadState() {
       try {
-        const res = await fetch("/api/state");
-        if (res.ok) {
-          const data = (await res.json()) as {
-            state: DashboardState;
-            persistence: string;
-          };
-          if (!mounted) return;
-          setPersistenceMode(data.persistence);
-          if (data.persistence === "browser") {
-            const cached = localStorage.getItem(LOCAL_STORAGE_KEY);
-            if (cached) {
-              setState(JSON.parse(cached) as DashboardState);
-              return;
-            }
-          }
-          setState(data.state);
+        const response = await fetch("/api/state", { cache: "no-store", signal: controller.signal });
+        if (!response.ok) {
+          if (!controller.signal.aborted) setPersistenceMode(response.status === 401 ? "locked" : "unavailable");
           return;
         }
+        const data = await response.json() as { state: DashboardState; persistence: string; version?: string };
+        if (controller.signal.aborted) return;
+        revision.current = response.headers.get("etag") ?? data.version ?? null;
+        let initial = data.state;
+        if (data.persistence === "browser") {
+          try {
+            const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+            if (raw) {
+              const cached: DashboardState = JSON.parse(raw);
+              if (Array.isArray(cached.projects) && Array.isArray(cached.prompts) && cached.settings) initial = cached;
+            }
+          } catch { /* Ignore malformed or unavailable browser storage. */ }
+        }
+        setState(withSeedProjectLinks(initial));
+        setPersistenceMode(data.persistence);
       } catch {
-        // fallback to localStorage
-      }
-      const cached = localStorage.getItem(LOCAL_STORAGE_KEY);
-      if (cached && mounted) {
-        setState(JSON.parse(cached) as DashboardState);
+        if (!controller.signal.aborted) setPersistenceMode("unavailable");
       }
     }
-    loadState();
-    return () => {
-      mounted = false;
-    };
+    void loadState();
+    return () => controller.abort();
   }, []);
 
-  // Persist changes to disk (/api/state) + localStorage
   const commitState = useCallback((updater: (prev: DashboardState) => DashboardState) => {
-    setState((prev) => {
-      const next: DashboardState = {
-        ...updater(prev),
-        lastSavedAt: new Date().toISOString(),
-      };
+    if (["loading", "locked", "unavailable"].includes(persistenceMode)) {
+      setSaveStatus("error");
+      return;
+    }
+    changed.current = true;
+    const updatedAt = new Date().toISOString();
+    setState((prev) => ({ ...updater(prev), lastSavedAt: updatedAt }));
+  }, [persistenceMode]);
+
+  useEffect(() => {
+    if (!changed.current) return;
+    changed.current = false;
+    setSaveStatus("saving");
+    currentSave.current = currentSave.current.then(async () => {
       try {
-        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(next));
+        if (persistenceMode === "browser") {
+          localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state));
+        } else {
+          if (dirtyAfterConflict.current) throw new Error("Conflicting edits on another device");
+          const headers: Record<string, string> = { "Content-Type": "application/json" };
+          if (revision.current) headers["If-Match"] = revision.current;
+          const response = await fetch("/api/state", {
+            method: "PUT", headers, body: JSON.stringify(state),
+          });
+          if (response.status === 409 || response.status === 412) dirtyAfterConflict.current = true;
+          if (!response.ok) throw new Error("State was not saved");
+          const data = await response.json() as { version?: string };
+          revision.current = response.headers.get("etag") ?? data.version ?? revision.current;
+        }
+        setSaveStatus("saved");
       } catch {
-        // ignore quota errors
+        setSaveStatus("error");
       }
-      setSaveStatus("saving");
-      fetch("/api/state", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(next),
-      })
-        .then((r) => r.json())
-        .then((res: { persistence?: string }) => {
-          if (res.persistence) setPersistenceMode(res.persistence);
-          setSaveStatus("saved");
-          setTimeout(() => setSaveStatus("idle"), 1500);
-        })
-        .catch(() => {
-          setSaveStatus("saved");
-          setTimeout(() => setSaveStatus("idle"), 1500);
-        });
-      return next;
     });
-  }, []);
+  }, [state, persistenceMode]);
 
   // Scan local workspace files once on load
   useEffect(() => {
@@ -173,31 +179,12 @@ export function DashboardShell() {
 
   // Fetch GitHub + Vercel ops
   const refreshOps = useCallback(
-    async (customTokens?: { githubToken?: string; vercelToken?: string }) => {
+    async () => {
       setLoadingOps(true);
       try {
-        const ghHeaders: Record<string, string> = {};
-        if (customTokens?.githubToken) {
-          ghHeaders["x-github-token"] = customTokens.githubToken;
-        }
-        const vcHeaders: Record<string, string> = {};
-        if (customTokens?.vercelToken) {
-          vcHeaders["x-vercel-token"] = customTokens.vercelToken;
-        }
-
         const [ghRes, vcRes] = await Promise.all([
-          fetch(
-            `/api/github?username=${encodeURIComponent(
-              state.settings.githubUsername
-            )}`,
-            { headers: ghHeaders }
-          ),
-          fetch(
-            `/api/vercel?teamId=${encodeURIComponent(
-              state.settings.vercelTeamId
-            )}`,
-            { headers: vcHeaders }
-          ),
+          fetch("/api/github", { cache: "no-store" }),
+          fetch("/api/vercel", { cache: "no-store" }),
         ]);
 
         if (ghRes.ok) {
@@ -213,6 +200,12 @@ export function DashboardShell() {
           setGithubError(gh.error);
           setRepos(gh.repos || []);
           setRecentCommits(gh.recentCommits || []);
+        } else {
+          setGithubConnected(false);
+          setGithubAuthenticated(false);
+          setGithubError(ghRes.status === 401 ? "Studio access required." : "GitHub is unavailable.");
+          setRepos([]);
+          setRecentCommits([]);
         }
 
         if (vcRes.ok) {
@@ -228,29 +221,39 @@ export function DashboardShell() {
           setVercelError(vc.error);
           setVercelProjects(vc.projects || []);
           setVercelDeployments(vc.deployments || []);
+        } else {
+          setVercelConnected(false);
+          setVercelError(vcRes.status === 401 ? "Studio access required." : "Vercel is unavailable.");
+          setVercelProjects([]);
+          setVercelDeployments([]);
         }
+      } catch {
+        setGithubError("Could not load GitHub.");
+        setVercelError("Could not load Vercel.");
       } finally {
         setLoadingOps(false);
       }
     },
-    [state.settings.githubUsername, state.settings.vercelTeamId]
+    []
   );
 
   useEffect(() => {
-    refreshOps();
-  }, [refreshOps]);
+    if (activeTab === "ops" && !["loading", "locked", "unavailable"].includes(persistenceMode)) {
+      void refreshOps();
+    }
+  }, [activeTab, persistenceMode, refreshOps]);
 
   // Ctrl+K Quick Capture shortcut
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      if (!["loading", "locked", "unavailable"].includes(persistenceMode) && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setQuickOpen((v) => !v);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [persistenceMode]);
 
   const handleQuickSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -424,9 +427,8 @@ export function DashboardShell() {
         <div>
           {/* Brand Header */}
           <div className="mb-6 flex items-center gap-3 px-1">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#C6FF00] via-[#00E5FF] to-[#FF2A85] font-mono text-sm font-black text-black shadow-[0_0_20px_rgba(198,255,0,0.25)]">
-              BC
-            </div>
+            {/* Static square art: keep the source logo crisp at badge size. */}
+            <img src="/graphics/bc-logo.png" width={44} height={44} alt="" className="h-11 w-11 shrink-0 rounded-xl border border-[#C6FF00]/25 bg-[#08090D] object-contain" />
             <div>
               <h1 className="text-sm font-bold tracking-tight text-white">
                 Branded Creations
@@ -536,7 +538,7 @@ export function DashboardShell() {
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 p-4 sm:p-6 lg:p-8">
+      <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
         <div className="mx-auto max-w-7xl space-y-6">
           {/* Top Contextual Header */}
           <header className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800/70 pb-4">
@@ -554,8 +556,10 @@ export function DashboardShell() {
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <StudioAccess />
               <button
+                disabled={["loading", "locked", "unavailable"].includes(persistenceMode)}
                 onClick={() => setQuickOpen(true)}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#C6FF00] px-3.5 py-2 text-xs font-semibold text-black transition hover:bg-[#d8ff4d]"
               >
@@ -564,6 +568,18 @@ export function DashboardShell() {
               </button>
             </div>
           </header>
+
+          {persistenceMode === "locked" && (
+            <p role="status" className="rounded-xl border border-zinc-700 px-4 py-3 text-sm text-zinc-300">Preview only. Sign in to open and edit the studio workspace.</p>
+          )}
+          {persistenceMode === "unavailable" && (
+            <p role="status" className="rounded-xl border border-amber-500/40 px-4 py-3 text-sm text-amber-200">Workspace storage is unavailable. No changes will be saved until it reconnects.</p>
+          )}
+          {saveStatus === "error" && (
+            <p role="status" className="rounded-xl border border-amber-500/40 px-4 py-3 text-sm text-amber-200">
+              {dirtyAfterConflict.current ? "This workspace changed on another device. Export a copy of your local edits before reloading." : "Changes were not saved. Check studio access and storage, then retry."}
+            </p>
+          )}
 
           {/* Active View */}
           {activeTab === "overview" && (

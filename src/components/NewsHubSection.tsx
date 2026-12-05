@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ExternalLink,
   Newspaper,
@@ -11,6 +11,21 @@ import {
   Trash2,
 } from "lucide-react";
 import type { NewsArticle, NewsTopic } from "@/lib/types";
+
+const DEFAULT_SYMBOLS = ["BTC", "ETH", "SOL"];
+const SAVED_KEY = "bc-studio-saved-intel-v1";
+const MARKET_KEY = "bc-studio-market-symbols-v1";
+type Quote = { symbol: string; usd: number; change?: number; updatedAt?: number };
+
+function readStorage<T,>(key: string, fallback: T): T {
+  try { return JSON.parse(localStorage.getItem(key) || "null") ?? fallback; } catch { return fallback; }
+}
+function writeStorage(key: string, value: unknown) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* current tab remains usable */ }
+}
+function safeStory(url: string) {
+  try { const parsed = new URL(url); return ["https:", "http:"].includes(parsed.protocol) && !parsed.username && !parsed.password; } catch { return false; }
+}
 
 interface NewsHubSectionProps {
   topics: NewsTopic[];
@@ -30,6 +45,50 @@ export function NewsHubSection({
   const [loading, setLoading] = useState(false);
   const [searchFilter, setSearchFilter] = useState("");
 
+  const [view, setView] = useState<"feed" | "saved">("feed");
+  const [saved, setSaved] = useState<NewsArticle[]>([]);
+  const [symbols, setSymbols] = useState(DEFAULT_SYMBOLS);
+  const [symbolInput, setSymbolInput] = useState(DEFAULT_SYMBOLS.join(", "));
+  const [quotes, setQuotes] = useState<Quote[]>([]);
+  const [marketState, setMarketState] = useState("Loading market data…");
+  useEffect(() => {
+    const stored = readStorage(MARKET_KEY, DEFAULT_SYMBOLS);
+    if (Array.isArray(stored) && stored.length > 0 && stored.every(s => typeof s === "string" && /^[A-Z0-9]{2,10}$/.test(s))) {
+      setSymbols(stored.slice(0, 8)); setSymbolInput(stored.slice(0, 8).join(", "));
+    }
+    const pinned = readStorage<NewsArticle[]>(SAVED_KEY, []);
+    if (Array.isArray(pinned)) setSaved(pinned.filter(a => a && typeof a.title === "string" && typeof a.source === "string" && typeof a.url === "string" && safeStory(a.url)));
+  }, []);
+  useEffect(() => {
+    const abort = new AbortController();
+    async function refresh() {
+      try {
+        const response = await fetch("/api/news/market?symbols=" + encodeURIComponent(symbols.join(",")), { signal: abort.signal, cache: "no-store" });
+        if (!response.ok) throw Error("Market data unavailable");
+        const data = await response.json() as { quotes: Quote[] };
+        if (abort.signal.aborted) return;
+        setQuotes(data.quotes);
+        setMarketState(data.quotes.length ? "USD · CoinGecko" : "No matching prices returned.");
+      } catch {
+        if (!abort.signal.aborted) setMarketState("Market feed unavailable. Showing last retrieved values, if any.");
+      }
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, 120_000);
+    return () => { abort.abort(); window.clearInterval(timer); };
+  }, [symbols]);
+  function saveWatchlist(event: React.FormEvent) {
+    event.preventDefault();
+    const next = [...new Set(symbolInput.toUpperCase().split(/[ ,]+/).filter(s => /^[A-Z0-9]{2,10}$/.test(s)))].slice(0, 8);
+    if (next.length === 0) return;
+    setQuotes([]); setMarketState("Loading market data…"); setSymbols(next); setSymbolInput(next.join(", "));
+    writeStorage(MARKET_KEY, next);
+  }
+  function toggleBookmark(article: NewsArticle) {
+    const next = saved.some(a => a.url === article.url) ? saved.filter(a => a.url !== article.url) : [article, ...saved].slice(0, 100);
+    setSaved(next); writeStorage(SAVED_KEY, next);
+  }
+
   // Add custom topic state
   const [newLabel, setNewLabel] = useState("");
   const [newQuery, setNewQuery] = useState("");
@@ -39,28 +98,33 @@ export function NewsHubSection({
   const activeTopic =
     topics.find((t) => t.id === selectedTopicId) || topics[0] || null;
 
+  const currentNewsRequest = useRef<AbortController | null>(null);
   const fetchNews = useCallback(async (topic: NewsTopic | null) => {
+    currentNewsRequest.current?.abort();
     if (!topic) return;
+    const abort = new AbortController();
+    currentNewsRequest.current = abort;
     setLoading(true);
     try {
       const res = await fetch(
         `/api/news?q=${encodeURIComponent(topic.query)}&category=${encodeURIComponent(
           topic.category
-        )}&topicId=${encodeURIComponent(topic.id)}`
+        )}&topicId=${encodeURIComponent(topic.id)}`, { signal: abort.signal }
       );
       if (res.ok) {
         const data = (await res.json()) as { articles?: NewsArticle[] };
-        setArticles(data.articles || []);
+        if (!abort.signal.aborted) setArticles(data.articles || []);
       }
     } catch {
       // ignore
     } finally {
-      setLoading(false);
+      if (!abort.signal.aborted) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     fetchNews(activeTopic);
+    return () => currentNewsRequest.current?.abort();
   }, [activeTopic, fetchNews]);
 
   const handleAddTopic = (e: React.FormEvent) => {
@@ -88,16 +152,38 @@ export function NewsHubSection({
     }
   };
 
+  const storyList = (view === "saved" ? saved : articles).filter(a => safeStory(a.url));
   const visibleArticles = searchFilter.trim()
-    ? articles.filter(
+    ? storyList.filter(
         (a) =>
           a.title.toLowerCase().includes(searchFilter.toLowerCase()) ||
           a.source.toLowerCase().includes(searchFilter.toLowerCase())
       )
-    : articles;
+    : storyList;
 
   return (
     <div className="space-y-6">
+      <section className="rounded-xl border border-zinc-800 bg-[#10121A] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div><h2 className="font-semibold text-white">Market Pulse</h2><p aria-live="polite" className="text-xs text-zinc-400">{marketState}</p></div>
+          <form onSubmit={saveWatchlist} className="flex gap-2">
+            <input aria-label="Market symbols (comma-separated)" value={symbolInput} maxLength={90} onChange={e => setSymbolInput(e.target.value)} className="min-w-0 rounded border border-zinc-700 bg-[#08090D] px-2 text-xs text-white" />
+            <button className="rounded bg-[#00E5FF] px-2 py-1 text-xs font-semibold text-black">Set symbols</button>
+          </form>
+        </div>
+        <ul className="mt-3 flex flex-wrap gap-2">{symbols.map(symbol => {
+          const quote = quotes.find(q => q.symbol === symbol);
+          return <li key={symbol} className="rounded border border-zinc-800 bg-[#08090D] px-2 py-1 text-xs text-zinc-300">
+            <strong className="text-white">{symbol}</strong> {quote ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: quote.usd < 1 ? 6 : 2 }).format(quote.usd) : "—"}
+            {quote && typeof quote.change === "number" && <span className={quote.change < 0 ? "ml-1 text-rose-300" : "ml-1 text-emerald-300"}>{quote.change > 0 ? "+" : ""}{quote.change.toFixed(2)}%</span>}
+            {quote?.updatedAt && <span className="ml-1 text-zinc-500" title="Provider price timestamp">{new Date(quote.updatedAt * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>}
+          </li>;
+        })}</ul>
+      </section>
+      <div className="flex gap-2" aria-label="News views">
+        <button type="button" aria-pressed={view === "feed"} className={view === "feed" ? "text-[#00E5FF]" : "text-zinc-300"} onClick={() => setView("feed")}>Feed</button>
+        <button type="button" aria-pressed={view === "saved"} className={view === "saved" ? "text-[#00E5FF]" : "text-zinc-300"} onClick={() => setView("saved")}>Saved Intel ({saved.length})</button>
+      </div>
       {/* Topic Selector + Add Any Custom Topic */}
       <div className="rounded-2xl border border-zinc-800/80 bg-[#10121A]/95 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -212,7 +298,7 @@ export function NewsHubSection({
       </div>
 
       {/* News Grid */}
-      {loading ? (
+      {view === "feed" && loading ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 6 }).map((_, i) => (
             <div
@@ -223,6 +309,7 @@ export function NewsHubSection({
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {view === "saved" && visibleArticles.length === 0 && <p className="text-xs text-zinc-400">No saved stories match. Bookmarks stay in this browser.</p>}
           {visibleArticles.map((article) => (
             <div
               key={article.id}
@@ -253,6 +340,8 @@ export function NewsHubSection({
               </div>
 
               <div className="mt-4 flex items-center justify-between gap-2 border-t border-zinc-800/70 pt-3">
+                <button type="button" aria-pressed={saved.some(a => a.url === article.url)} onClick={() => toggleBookmark(article)}
+                  className="rounded border border-zinc-700 px-2 py-1 text-[11px] text-[#00E5FF]">{saved.some(a => a.url === article.url) ? "Unsave" : "Save"}</button>
                 <a
                   href={article.url}
                   target="_blank"

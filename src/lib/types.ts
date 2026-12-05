@@ -58,6 +58,7 @@ export interface StudioProject {
   category: ProjectCategory;
   status: ProjectStatus;
   accent: string;
+  coverImage?: string;
   progressMode: "auto" | "manual";
   manualProgress: number;
   metrics: ProjectMetrics;

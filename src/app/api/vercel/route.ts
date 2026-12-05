@@ -1,3 +1,4 @@
+import { hasStudioAccess } from "@/lib/studio-auth";
 import { NextResponse } from "next/server";
 import type {
   VercelDeploymentSummary,
@@ -33,10 +34,13 @@ interface RawVercelDeployment {
   };
 }
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: Request) {
+  if (!await hasStudioAccess(request)) return NextResponse.json({ error: "Studio sign-in required." }, { status: 401, headers: {"Cache-Control":"private, no-store"} });
   const { searchParams } = new URL(request.url);
   const token =
-    request.headers.get("x-vercel-token") || process.env.VERCEL_TOKEN || "";
+    process.env.VERCEL_TOKEN || "";
   const teamId =
     searchParams.get("teamId") ||
     process.env.VERCEL_TEAM_ID ||
@@ -63,21 +67,20 @@ export async function GET(request: Request) {
     const [projRes, depRes] = await Promise.all([
       fetch(`https://api.vercel.com/v9/projects?limit=20${teamQuery}`, {
         headers,
-        next: { revalidate: 30 },
+        cache: "no-store",
       }),
       fetch(`https://api.vercel.com/v6/deployments?limit=15${teamQuery}`, {
         headers,
-        next: { revalidate: 30 },
+        cache: "no-store",
       }),
     ]);
 
     if (!projRes.ok) {
-      const errText = await projRes.text();
       return NextResponse.json({
         connected: false,
         needsToken: false,
         teamId,
-        error: `Vercel API returned ${projRes.status}: ${errText.slice(0, 180)}`,
+        error: `Vercel API returned ${projRes.status}: `,
         projects: [],
         deployments: [],
       });

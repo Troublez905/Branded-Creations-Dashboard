@@ -16,6 +16,7 @@ import {
   TrendingUp,
   Trash2,
 } from "lucide-react";
+import { cardArt, LiveSiteLink } from "./ProjectCardVisuals";
 import { computeProjectProgress } from "@/lib/seed-data";
 import type {
   DashboardState,
@@ -65,6 +66,17 @@ export function OverviewSection({
     : 0;
 
   const allTasks = projects.flatMap((p) => p.tasks);
+  const weekMs = 7 * 24 * 60 * 60 * 1000;
+  const now = Date.now();
+  const velocity = [3, 2, 1, 0].map(offset => {
+    const start = now - (offset + 1) * weekMs, end = now - offset * weekMs;
+    return { label: offset === 0 ? "Last 7 days" : (offset * 7) + "–" + ((offset + 1) * 7) + " days ago",
+      count: allTasks.filter(t => t.status === "done" && t.completedAt && Date.parse(t.completedAt) > start && Date.parse(t.completedAt) <= end).length };
+  });
+  const oldestBlockers = projects.flatMap(p => p.tasks.filter(t => t.status === "blocked")
+    .map(t => ({ ...t, projectName: p.name, projectId: p.id })))
+    .sort((a,b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).slice(0, 4);
+
   const doneTasks = allTasks.filter((t) => t.status === "done").length;
   const remainingTasks = allTasks.filter((t) => t.status !== "done").length;
   const blockedTasks = allTasks.filter((t) => t.status === "blocked").length;
@@ -116,6 +128,12 @@ export function OverviewSection({
 
   return (
     <div className="space-y-6">
+      <header className="rounded-2xl border border-zinc-800 bg-[#08090D] bg-cover bg-center px-6 py-10 sm:py-16"
+        style={{ backgroundImage: 'linear-gradient(90deg,rgba(8,9,13,.94),rgba(8,9,13,.35)), url("/graphics/hero-banner.png")' }}>
+        <p className="text-xs font-semibold uppercase tracking-widest text-[#C6FF00]">Branded Creations</p>
+        <h2 className="mt-2 text-2xl font-bold text-white sm:text-4xl">Studio Command Center</h2>
+        <p className="mt-2 max-w-md text-sm text-zinc-200">Projects, production progress, and the work that needs your attention.</p>
+      </header>
       {/* Top KPI Strip */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="relative overflow-hidden rounded-2xl border border-zinc-800/80 bg-[#10121A]/90 p-5">
@@ -213,6 +231,25 @@ export function OverviewSection({
         </button>
       </div>
 
+      <section className="rounded-2xl border border-zinc-800 bg-[#10121A] p-5">
+        <h2 className="mb-3 font-semibold text-white">Studio Velocity</h2>
+        <div className="grid gap-5 sm:grid-cols-3">
+          <div><h3 className="mb-2 text-xs font-semibold text-[#C6FF00]">Tasks completed per week</h3>
+            {velocity.map(week => <div key={week.label} className="mb-2 text-xs text-zinc-300"><div className="flex justify-between gap-2"><span>{week.label}</span><span>{week.count}</span></div><progress aria-label={week.label + " completed tasks"} max={Math.max(1, ...velocity.map(w => w.count))} value={week.count} className="h-2 w-full accent-lime-300" /></div>)}
+          </div>
+          <div><h3 className="mb-2 text-xs font-semibold text-[#00E5FF]">Project progress</h3>
+            {projects.map(p => { const pct = Math.max(0, Math.min(100, computeProjectProgress(p))); return <div key={p.id} className="mb-2">
+              <div className="flex justify-between gap-1 text-xs text-zinc-300"><span>{p.name}</span><span>{pct}%</span></div>
+              <progress aria-label={p.name + " progress"} max={100} value={pct} className="h-2 w-full accent-cyan-300" />
+            </div>; })}
+          </div>
+          <div><h3 className="mb-2 text-xs font-semibold text-amber-400">Oldest blocked tasks</h3>
+            {oldestBlockers.length === 0 && <p className="text-xs text-zinc-400">Nothing blocked.</p>}
+            {oldestBlockers.map(task => <button key={task.projectId + ":" + task.id} onClick={() => onSelectProject(task.projectId)}
+              className="mb-2 block text-left text-xs text-zinc-300 hover:text-white">{task.title} <span className="block text-zinc-400">{task.projectName} · Created {formatRelative(task.createdAt)}</span></button>)}
+          </div>
+        </div>
+      </section>
       {/* Middle Row: Project % Matrix + Today's Focus */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Project % Progress Matrix */}
@@ -242,10 +279,11 @@ export function OverviewSection({
               const open = project.tasks.length - done;
 
               return (
+                <div key={project.id}>
                 <button
-                  key={project.id}
+                  style={cardArt(project.id)}
                   onClick={() => onSelectProject(project.id)}
-                  className="group flex flex-col justify-between rounded-xl border border-zinc-800/90 bg-[#0B0D14] p-4 text-left transition hover:border-zinc-600 hover:bg-[#131622]"
+                  className="group flex w-full flex-col justify-between rounded-xl border border-zinc-800/90 bg-[#0B0D14] p-4 text-left transition hover:border-zinc-600 hover:bg-[#131622]"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -290,6 +328,8 @@ export function OverviewSection({
                     </div>
                   </div>
                 </button>
+                  <LiveSiteLink project={project} />
+                </div>
               );
             })}
           </div>

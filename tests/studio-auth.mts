@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import { canMutateStudio, hasStudioAccess, issueStudioSession, studioSameOrigin } from "../src/lib/studio-auth.ts";
+
+delete process.env.VERCEL;
+delete process.env.STUDIO_LOCAL_TRUST;
+process.env.STUDIO_ORIGIN = "https://studio.test";
+process.env.STUDIO_PASSCODE = "synthetic-test-passphrase-must-not-be-used";
+process.env.STUDIO_SESSION_SECRET = "synthetic-test-secret-01234567890123456789";
+const req = (headers: HeadersInit = {}, url = "https://studio.test/api/state") => new Request(url, { headers });
+assert.equal(await hasStudioAccess(req()), false);
+assert.equal(issueStudioSession("wrong"), null);
+const token = issueStudioSession(process.env.STUDIO_PASSCODE);
+assert.ok(token);
+const cookie = "bc_studio_session=" + token;
+assert.equal(await hasStudioAccess(req({ cookie })), true);
+assert.equal(await canMutateStudio(req({ cookie })), false);
+assert.equal(await canMutateStudio(req({ cookie, origin: "https://attacker.test" })), false);
+assert.equal(await canMutateStudio(req({ cookie, origin: "https://studio.test" })), true);
+assert.equal(await hasStudioAccess(req({ cookie: cookie + "a" })), false);
+process.env.STUDIO_PASSCODE += "rotated";
+assert.equal(await hasStudioAccess(req({ cookie })), false);
+process.env.STUDIO_LOCAL_TRUST = "1";
+delete process.env.STUDIO_ORIGIN;
+const local = req({ host: "localhost:3000", origin: "http://localhost:3000" }, "http://localhost:3000/api/state");
+assert.equal(studioSameOrigin(local), true);
+assert.equal(await canMutateStudio(local), true);
+assert.equal(await hasStudioAccess(req({host:"localhost:3000","x-forwarded-host":"evil.test"}, "http://localhost:3000/api/state")), false);
+process.env.VERCEL = "1";
+assert.equal(await hasStudioAccess(local), false);
+console.log("Studio auth smoke tests passed.");
+

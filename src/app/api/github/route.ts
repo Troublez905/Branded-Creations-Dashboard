@@ -1,3 +1,4 @@
+import { hasStudioAccess } from "@/lib/studio-auth";
 import { NextResponse } from "next/server";
 import type { GitHubCommitSummary, GitHubRepoSummary } from "@/lib/types";
 
@@ -28,14 +29,17 @@ interface RawGitHubCommit {
   };
 }
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: Request) {
+  if (!await hasStudioAccess(request)) return NextResponse.json({ error: "Studio sign-in required." }, { status: 401, headers: {"Cache-Control":"private, no-store"} });
   const { searchParams } = new URL(request.url);
   const username =
     searchParams.get("username") ||
     process.env.GITHUB_USERNAME ||
     "Troublez905";
   const token =
-    request.headers.get("x-github-token") || process.env.GITHUB_TOKEN || "";
+    process.env.GITHUB_TOKEN || "";
 
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
@@ -52,17 +56,16 @@ export async function GET(request: Request) {
 
     const repoRes = await fetch(repoEndpoint, {
       headers,
-      next: { revalidate: 60 },
+      cache: "no-store",
     });
 
     if (!repoRes.ok) {
-      const errText = await repoRes.text();
       return NextResponse.json(
         {
           connected: false,
           authenticated: Boolean(token),
           username,
-          error: `GitHub API returned ${repoRes.status}: ${errText.slice(0, 180)}`,
+          error: `GitHub API returned ${repoRes.status}: `,
           repos: [],
           recentCommits: [],
         },
@@ -93,7 +96,7 @@ export async function GET(request: Request) {
         try {
           const cRes = await fetch(
             `https://api.github.com/repos/${repo.fullName}/commits?per_page=3`,
-            { headers, next: { revalidate: 60 } }
+            { headers, cache: "no-store" }
           );
           if (!cRes.ok) return [];
           const commits = (await cRes.json()) as RawGitHubCommit[];

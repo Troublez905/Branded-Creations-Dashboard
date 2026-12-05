@@ -1,5 +1,20 @@
 import type { DashboardState, StudioProject } from "./types";
 
+export const DEFAULT_PROJECT_COVERS: Record<string, string> = {
+  "branded-dashboard": "/graphics/hero-banner.png",
+  "crown-capz-sab": "/graphics/card-crown-capz.png",
+  "concrete-kingz-s01": "/graphics/card-concrete-kingz.png",
+  "street-pulse": "/graphics/card-street-pulse.png",
+  "crown-capz-founders": "/graphics/card-crown-capz.png",
+  "troubles-trading-post": "/graphics/card-trading-post.png",
+  "dopeboyz-street-shooters": "/graphics/card-dopeboyz.png",
+  "pocket-drift": "/graphics/card-pocket-drift.png",
+};
+
+export function getProjectCoverImage(project: StudioProject): string | undefined {
+  return project.coverImage || DEFAULT_PROJECT_COVERS[project.id];
+}
+
 export function computeProjectProgress(project: StudioProject): number {
   if (project.progressMode === "manual") {
     return Math.max(0, Math.min(100, Math.round(project.manualProgress)));
@@ -103,6 +118,8 @@ export const INITIAL_DASHBOARD_STATE: DashboardState = {
   projects: [
     {
       id: "branded-dashboard",
+      liveUrl: "https://bcdashboard-ochre.vercel.app/",
+      vercelProject: "bc_dashboard",
       name: "Branded Creations - Dashboard",
       tagline: "Unified studio command center for projects, prompts, live news, GitHub & Vercel ops.",
       category: "AI & Tools",
@@ -118,7 +135,6 @@ export const INITIAL_DASHBOARD_STATE: DashboardState = {
       },
       localFolder: "Branded Creations - Dashboard",
       githubRepo: "Troublez905/Branded-Creations-Dashboard",
-      vercelProject: "branded-creations-dashboard",
       owner: "Casper & Trouble",
       updatedAt: "2026-12-03T16:05:00.000Z",
       tasks: [
@@ -336,6 +352,8 @@ export const INITIAL_DASHBOARD_STATE: DashboardState = {
     },
     {
       id: "street-pulse",
+      liveUrl: "https://streetpulse-branded-creations.vercel.app/",
+      vercelProject: "streetpulse-branded-creations",
       name: "Street Pulse & Wall Rank",
       tagline: "Urban street art discovery social platform with Wall Rank competitive leaderboard.",
       category: "Web Platform",
@@ -461,6 +479,8 @@ export const INITIAL_DASHBOARD_STATE: DashboardState = {
     },
     {
       id: "troubles-trading-post",
+      liveUrl: "https://troubles-trading-post.vercel.app/",
+      vercelProject: "troubles-trading-post",
       name: "Troubles Trading Post",
       tagline: "Up-to-date crypto trading information, setups, Pine Script signals & market intel.",
       category: "Crypto & Trading",
@@ -516,6 +536,8 @@ export const INITIAL_DASHBOARD_STATE: DashboardState = {
     },
     {
       id: "dopeboyz-street-shooters",
+      liveUrl: "https://0-dopeboyz-game.vercel.app/",
+      vercelProject: "0-dopeboyz-game",
       name: "Dope Boyz — Street Shooters",
       tagline: "Graffiti territory game (Godot campaign + Unity 3D beta) & NFT Dashboard.",
       category: "Game Dev",
@@ -571,6 +593,8 @@ export const INITIAL_DASHBOARD_STATE: DashboardState = {
     },
     {
       id: "pocket-drift",
+      liveUrl: "https://pocket-drift-branded-creations.vercel.app/",
+      vercelProject: "pocket-drift-branded-creations",
       name: "Pocket Drift",
       tagline: "Fast-paced RC drift racing game built in C# / Unity.",
       category: "Game Dev",
@@ -626,3 +650,21 @@ export const INITIAL_DASHBOARD_STATE: DashboardState = {
     },
   ],
 };
+
+
+// Add new default links to existing saved projects without replacing user edits.
+export function withSeedProjectLinks(state: DashboardState): DashboardState {
+  return {
+    ...state,
+    projects: state.projects.map((project) => {
+      const seeded = INITIAL_DASHBOARD_STATE.projects.find((item) => item.id === project.id);
+      return {
+        ...project,
+        liveUrl: project.liveUrl ?? seeded?.liveUrl,
+        vercelProject: project.vercelProject === "branded-creations-dashboard" && project.id === "branded-dashboard"
+          ? seeded?.vercelProject
+          : project.vercelProject ?? seeded?.vercelProject,
+      };
+    }),
+  };
+}

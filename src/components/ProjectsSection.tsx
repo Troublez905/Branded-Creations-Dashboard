@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   AlertTriangle,
   ArrowRightCircle,
@@ -16,8 +16,10 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
+import { cardArt, LiveSiteLink } from "./ProjectCardVisuals";
 import { computeProjectProgress } from "@/lib/seed-data";
 import type {
+  LocalFileEntry,
   Priority,
   ProjectCategory,
   ProjectImprovement,
@@ -70,6 +72,10 @@ const ACCENT_PALETTE = [
   "#38BDF8",
 ];
 
+const TASK_COLUMNS: readonly [TaskStatus, string][] = [
+  ["todo", "To-Do"], ["in_progress", "In Progress"], ["blocked", "Blocked"], ["done", "Done"],
+];
+
 const NEXT_STATUS: Record<TaskStatus, TaskStatus> = {
   todo: "in_progress",
   in_progress: "done",
@@ -97,6 +103,8 @@ export function ProjectsSection({
   const [newFolder, setNewFolder] = useState("");
 
   // Task form state
+  const [taskView, setTaskView] = useState<"list" | "board">("list");
+  const [localResult, setLocalResult] = useState<{ folder: string; files: LocalFileEntry[]; available: boolean } | null>(null);
   const [taskTitle, setTaskTitle] = useState("");
   const [taskPriority, setTaskPriority] = useState<Priority>("high");
 
@@ -121,6 +129,26 @@ export function ProjectsSection({
     filteredProjects[0] ||
     projects[0] ||
     null;
+
+  const folder = activeProject?.localFolder;
+  useEffect(() => {
+    if (!folder) return;
+    const abort = new AbortController();
+    const url = "/api/local-scan?folder=" + encodeURIComponent(folder);
+    fetch(url, { signal: abort.signal, cache: "no-store" })
+      .then(async (response) => response.ok ? response.json() : { available: false, files: [] })
+      .then((data) => setLocalResult({ folder, available: !!data.available, files: data.files || [] }))
+      .catch(() => { if (!abort.signal.aborted) setLocalResult({ folder, available: false, files: [] }); });
+    return () => abort.abort();
+  }, [folder]);
+
+  const moveTask = (id: string, status: TaskStatus) => {
+    if (!activeProject || !activeProject.tasks.some(t => t.id === id && t.status !== status)) return;
+    const now = new Date().toISOString();
+    onUpdateProject({ ...activeProject, updatedAt: now, tasks: activeProject.tasks.map(t =>
+      t.id === id ? { ...t, status, completedAt: status === "done" ? now : undefined } : t
+    ) });
+  };
 
   const handleCreateProject = (e: React.FormEvent) => {
     e.preventDefault();
@@ -425,8 +453,9 @@ export function ProjectsSection({
             const done = project.tasks.filter((t) => t.status === "done").length;
 
             return (
+              <div key={project.id} className="relative">
               <button
-                key={project.id}
+                style={cardArt(project.id)}
                 onClick={() => onSelectProject(project.id)}
                 className={`w-full rounded-xl border p-4 text-left transition ${
                   selected
@@ -468,6 +497,8 @@ export function ProjectsSection({
                   </span>
                 </div>
               </button>
+              <LiveSiteLink project={project} />
+              </div>
             );
           })}
         </div>
@@ -476,7 +507,7 @@ export function ProjectsSection({
         {activeProject && (
           <div className="space-y-6 xl:col-span-8">
             {/* Project Header + Status + % Variables */}
-            <div className="rounded-2xl border border-zinc-800/80 bg-[#10121A]/95 p-5">
+            <div style={cardArt(activeProject.id)} className="rounded-2xl border border-zinc-800/80 bg-[#10121A]/95 p-5">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <div className="flex items-center gap-2.5">
@@ -504,6 +535,8 @@ export function ProjectsSection({
                         <ExternalLink className="h-3 w-3 text-zinc-500" />
                       </a>
                     )}
+                    <LiveSiteLink project={activeProject} />
+                    {activeProject.vercelProject && <span>Vercel: {activeProject.vercelProject}</span>}
                     {activeProject.localFolder && (
                       <span className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-[#0B0D14] px-2.5 py-1 font-mono text-[11px] text-zinc-300">
                         <FolderOpen className="h-3.5 w-3.5 text-[#00E5FF]" />
@@ -661,6 +694,17 @@ export function ProjectsSection({
               </div>
             </div>
 
+            {folder && <section className="rounded-2xl border border-zinc-800 bg-[#10121A] p-5">
+              <h3 className="font-semibold text-white">Latest project files</h3>
+              {localResult?.folder !== folder ? <p className="mt-2 text-xs text-zinc-400">Checking local workspace...</p>
+                : !localResult.available ? <p className="mt-2 text-xs text-zinc-400">Available only on the configured Windows host.</p>
+                : localResult.files.length === 0 ? <p className="mt-2 text-xs text-zinc-400">No scannable files in this project.</p>
+                : <ul className="mt-2 space-y-2">{localResult.files.slice(0, 8).map(file =>
+                  <li key={file.relativePath} className="flex flex-wrap justify-between gap-2 text-xs">
+                    <span className="break-all text-zinc-200">{file.relativePath}</span>
+                    <time dateTime={file.modifiedAt} className="text-zinc-400">{new Date(file.modifiedAt).toLocaleDateString()}</time>
+                  </li>)}</ul>}
+            </section>}
             {/* Done vs To-Do Tasks */}
             <div className="rounded-2xl border border-zinc-800/80 bg-[#10121A]/95 p-5">
               <div className="mb-4 flex items-center justify-between">
@@ -706,7 +750,29 @@ export function ProjectsSection({
                 </button>
               </form>
 
-              <div className="space-y-2">
+              <div className="mb-3 flex gap-2" aria-label="Task view">
+                {(["list", "board"] as const).map(view => <button type="button" key={view}
+                  aria-pressed={taskView === view} onClick={() => setTaskView(view)}
+                  className={"rounded-lg border border-zinc-700 px-3 py-1.5 text-xs " + (taskView === view ? "text-[#C6FF00]" : "text-zinc-300")}>{view === "list" ? "Checklist" : "Kanban"}</button>)}
+              </div>
+              {taskView === "board" ? <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:grid-cols-4">
+                {TASK_COLUMNS.map(([status, label]) => <section key={status}
+                  onDragOver={event => { if (event.dataTransfer.types.includes("application/x-bc-task")) event.preventDefault(); }}
+                  onDrop={event => { event.preventDefault(); moveTask(event.dataTransfer.getData("application/x-bc-task"), status); }}
+                  className="min-h-32 rounded-lg border border-zinc-800 bg-[#0B0D14] p-2">
+                  <h4 className="mb-2 px-1 text-xs font-semibold text-[#C6FF00]">{label}</h4>
+                  {activeProject.tasks.filter(task => task.status === status).map(task => <article key={task.id}
+                    draggable onDragStart={event => { event.dataTransfer.setData("application/x-bc-task", task.id); event.dataTransfer.effectAllowed = "move"; }}
+                    className="mb-2 rounded-lg border border-zinc-700 bg-[#141724] p-2 text-xs text-white">
+                    <p className="mb-2 break-words">{task.title}</p>
+                    <select aria-label={"Move task: " + task.title} value={task.status}
+                      onChange={event => moveTask(task.id, event.target.value as TaskStatus)}
+                      className="w-full rounded bg-[#08090D] p-1 text-zinc-200">
+                      {TASK_COLUMNS.map(([value, title]) => <option key={value} value={value}>{title}</option>)}
+                    </select>
+                  </article>)}
+                </section>)}
+              </div> : <div className="space-y-2">
                 {activeProject.tasks.map((task) => (
                   <div
                     key={task.id}
@@ -772,7 +838,7 @@ export function ProjectsSection({
                     </div>
                   </div>
                 ))}
-              </div>
+              </div>}
             </div>
 
             {/* Improvements & Upgrade Radar + Newest Added Stuff */}

@@ -1,0 +1,10 @@
+# Dashboard P4 handoff
+
+- **Overview:** Studio Velocity uses the last four rolling seven-day windows on current completed tasks with a completion timestamp. Reopened or deleted tasks are not historical completions. Oldest blocked tasks are ordered by creation date because the schema does not record the date a task entered Blocked.
+- **Projects:** Checklist and Kanban use the same task data. Drag between columns or use the accessible status selector for keyboard/touch. The project file list queries only the matching top-level folder under the configured workspace root.
+- **Local scan:** Run only on Windows, on a loopback-bound server with an explicit LOCAL_WORKSPACE_ROOT, plus either an authenticated studio session or intentional STUDIO_LOCAL_TRUST=1. For trusted loopback development use npm run dev -- --hostname 127.0.0.1. Do not expose that instance through reverse proxies, tunnels, or LAN listeners. No absolute workspace path, file contents, hidden files, common secret filenames, or symlinks are returned. Cloud/Vercel displays an unavailable state.
+- **News:** Market Pulse defaults to BTC/ETH/SOL. Accepts up to eight 2–10 character symbols, CoinGecko top-ranked symbol match, with two-minute refresh and caching. The optional COINGECKO_DEMO_API_KEY belongs only in server configuration. It shows missing prices and a provider error explicitly, without inventing quotes. Source: https://docs.coingecko.com/reference/simple-price
+- **Saved Intel:** Bookmarks and watchlist settings persist in the current browser. These two preferences do not use the shared state adapter.
+- **Project card art:** Overview and Projects use six ID-bound card covers and a dark readability overlay. Project links accept HTTPS only. Protected or degraded links show the last known access issue; this is not an uptime monitor.
+
+Acceptance: TypeScript command: npx tsc --noEmit --incremental false. Browser smoke: open Overview -> Projects, toggle Kanban and move a task using the selector then drag it back; open News, save a feed item and confirm it survives a reload, then restore the original watchlist and remove the test bookmark.

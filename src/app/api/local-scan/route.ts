@@ -1,3 +1,4 @@
+import { hasStudioAccess } from "@/lib/studio-auth";
 import { NextResponse } from "next/server";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -45,11 +46,13 @@ async function scanDirectory(
 
   for (const entry of entries) {
     if (counter.count >= MAX_FILES_PER_FOLDER) break;
-    if (entry.name.startsWith(".") && entry.name !== ".env.example") continue;
+    if (entry.name.startsWith(".") || /(^|[-_.])(secret|credentials?|token|password|wallet|keystore)([-_.]|$)|\.(pem|key|pfx|p12|kdbx)$/i.test(entry.name)) continue;
+    if (entry.isSymbolicLink()) continue;
 
     const fullPath = path.join(dirPath, entry.name);
     if (entry.isDirectory()) {
       if (IGNORED_DIRS.has(entry.name)) continue;
+      try { if ((await fs.lstat(fullPath)).isSymbolicLink()) continue; } catch { continue; }
       await scanDirectory(
         fullPath,
         projectFolder,
@@ -77,23 +80,29 @@ async function scanDirectory(
   }
 }
 
-export async function GET() {
-  if (process.env.VERCEL) {
-    return NextResponse.json({
-      available: false,
-      reason: "Local filesystem scanning is only active when running locally.",
-      folders: [],
-      files: [],
-    });
+export async function GET(request: Request) {
+  const url = new URL(request.url);
+  const loopback = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/i;
+  const forwarded = request.headers.get("x-forwarded-host");
+  const disabled = process.env.VERCEL || process.platform !== "win32" ||
+    !process.env.LOCAL_WORKSPACE_ROOT || !loopback.test(url.host) ||
+    !loopback.test(request.headers.get("host") ?? "") ||
+    (forwarded && !loopback.test(forwarded)) || !await hasStudioAccess(request);
+  const unavailable = () => NextResponse.json(
+    { available: false, folders: [], files: [] },
+    { headers: { "Cache-Control": "private, no-store" } }
+  );
+  if (disabled) return unavailable();
+  const resolvedRoot = path.resolve(process.cwd(), process.env.LOCAL_WORKSPACE_ROOT!);
+  const requestedFolder = url.searchParams.get("folder");
+  if (requestedFolder !== null && (!requestedFolder || /[\/\\\u0000-\u001f:]/.test(requestedFolder) || /^\./.test(requestedFolder))) {
+    return unavailable();
   }
-
-  const rootSetting = process.env.LOCAL_WORKSPACE_ROOT || "..";
-  const resolvedRoot = path.resolve(process.cwd(), rootSetting);
 
   try {
     const topEntries = await fs.readdir(resolvedRoot, { withFileTypes: true });
     const directories = topEntries.filter(
-      (e) => e.isDirectory() && !e.name.startsWith(".") && !IGNORED_DIRS.has(e.name)
+      (e) => e.isDirectory() && !e.name.startsWith(".") && !IGNORED_DIRS.has(e.name) && !e.isSymbolicLink() && (requestedFolder === null || e.name.toLowerCase() === requestedFolder.toLowerCase())
     );
 
     const allFiles: LocalFileEntry[] = [];
@@ -102,13 +111,16 @@ export async function GET() {
     for (const dir of directories) {
       const folderPath = path.join(resolvedRoot, dir.name);
       try {
-        const stat = await fs.stat(folderPath);
+        const stat = await fs.lstat(folderPath);
+        if (stat.isSymbolicLink()) continue;
+        const relative = path.relative(await fs.realpath(resolvedRoot), await fs.realpath(folderPath));
+        if (relative.startsWith("..") || path.isAbsolute(relative)) continue;
         folders.push({
           name: dir.name,
           modifiedAt: stat.mtime.toISOString(),
         });
       } catch {
-        // ignore
+        continue;
       }
       await scanDirectory(
         folderPath,
@@ -127,21 +139,14 @@ export async function GET() {
 
     return NextResponse.json({
       available: true,
-      workspaceRoot: resolvedRoot,
       scannedAt: new Date().toISOString(),
       folders: folders.sort(
         (a, b) =>
           new Date(b.modifiedAt).getTime() - new Date(a.modifiedAt).getTime()
       ),
       files: allFiles.slice(0, 45),
-    });
-  } catch (error) {
-    return NextResponse.json({
-      available: false,
-      reason:
-        error instanceof Error ? error.message : "Could not scan local workspace",
-      folders: [],
-      files: [],
-    });
+    }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch {
+    return unavailable();
   }
 }
