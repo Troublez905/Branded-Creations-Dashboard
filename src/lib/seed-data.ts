@@ -209,19 +209,19 @@ export const INITIAL_DASHBOARD_STATE: DashboardState = {
       progressMode: "auto",
       manualProgress: 52,
       metrics: {
-        artProgress: 60,
-        codeProgress: 55,
-        qaProgress: 35,
-        deployReadiness: 25,
+        artProgress: 78,
+        codeProgress: 72,
+        qaProgress: 50,
+        deployReadiness: 40,
       },
       localFolder: "Unity-StreetArt Battlegrounds [Game]",
       githubRepo: "Troublez905/street-art-battlegrounds",
       owner: "Casper & Trouble",
-      updatedAt: "2026-12-02T16:11:00.000Z",
+      updatedAt: "2026-12-03T15:10:00.000Z",
       tasks: [
         {
           id: "cc-t1",
-          title: "Establish 30-stage (6 Districts x 5 Levels) game architecture",
+          title: "Establish 30-stage (6 Districts x 5 Levels + Solo Royale) game architecture",
           status: "done",
           priority: "high",
           createdAt: "2026-11-28T10:00:00.000Z",
@@ -229,32 +229,34 @@ export const INITIAL_DASHBOARD_STATE: DashboardState = {
         },
         {
           id: "cc-t2",
-          title: "Sync Unity third-person project to GitHub repository",
+          title: "Build 6 District Unity scenes + WorldMapHub + 11 CrownCapz3D C# scripts",
           status: "done",
-          priority: "high",
+          priority: "critical",
           createdAt: "2026-12-01T10:00:00.000Z",
-          completedAt: "2026-12-02T07:52:00.000Z",
+          completedAt: "2026-12-03T14:00:00.000Z",
         },
         {
           id: "cc-t3",
-          title: "Polish District 1 modular alleyways, paintable walls & camera feel",
-          status: "in_progress",
-          priority: "critical",
+          title: "Complete November Kit v1 (25 FBXs / 100 PBR maps) & DB_District_Production 20 kits",
+          status: "done",
+          priority: "high",
           createdAt: "2026-12-02T12:00:00.000Z",
+          completedAt: "2026-12-03T15:00:00.000Z",
         },
         {
           id: "cc-t4",
-          title: "Implement Living Graffiti Tools combat & tag-claiming loop",
-          status: "todo",
-          priority: "critical",
+          title: "Implement InkYard/CrownStreets prototypes, AC_Canbot/MarkerMan animators & Lore Bible",
+          status: "done",
+          priority: "high",
           createdAt: "2026-12-02T12:30:00.000Z",
+          completedAt: "2026-12-03T15:10:00.000Z",
         },
         {
           id: "cc-t5",
-          title: "Run playable prototype build & frame-time benchmark",
-          status: "todo",
+          title: "Import November Kit v1 FBXs into Unity URP & run minimum-spec frame-time benchmark",
+          status: "in_progress",
           priority: "medium",
-          createdAt: "2026-12-02T13:00:00.000Z",
+          createdAt: "2026-12-04T13:00:00.000Z",
         },
       ],
       improvements: [
@@ -273,17 +275,24 @@ export const INITIAL_DASHBOARD_STATE: DashboardState = {
           detail: "Make every completed tag feel punchy and rewarding.",
           impact: "high",
           effort: "low",
-          status: "idea",
+          status: "applied",
           createdAt: "2026-12-02T16:10:00.000Z",
         },
       ],
       recentAdditions: [
         {
-          id: "cc-a1",
-          title: "Updated Unity-StreetArt Battlegrounds [Game] build files",
+          id: "cc-a2",
+          title: "Built 7 Unity scenes (WorldMapHub + Districts 01-06) & 11 CrownCapz3D scripts",
           type: "code",
+          timestamp: "2026-12-03T15:10:00.000Z",
+          note: "Includes Crown3DCombatant, CrownMuralWall, CrownGameFeelJuice, and Lore Bible",
+        },
+        {
+          id: "cc-a1",
+          title: "Delivered November Kit v1 (25 Blender/FBX + 100 PBR maps) & DB_District_Production",
+          type: "asset",
           timestamp: "2026-12-02T16:11:00.000Z",
-          note: "Synced with street-art-battlegrounds repo",
+          note: "Plus InkYard/StreetRoyale prototypes and Block404 city .blend layouts",
         },
       ],
     },
@@ -352,66 +361,82 @@ export const INITIAL_DASHBOARD_STATE: DashboardState = {
     },
     {
       id: "street-pulse",
-      liveUrl: "https://streetpulse-branded-creations.vercel.app/",
-      vercelProject: "streetpulse-branded-creations",
+      liveUrl: "https://streetpulse-sooty.vercel.app/",
+      vercelProject: "streetpulse",
       name: "Street Pulse & Wall Rank",
       tagline: "Urban street art discovery social platform with Wall Rank competitive leaderboard.",
       category: "Web Platform",
-      status: "Active",
+      status: "Live",
       accent: "#FFB800",
       progressMode: "auto",
-      manualProgress: 68,
+      manualProgress: 92,
       metrics: {
-        artProgress: 75,
-        codeProgress: 72,
-        qaProgress: 50,
-        deployReadiness: 65,
+        artProgress: 90,
+        codeProgress: 94,
+        qaProgress: 86,
+        deployReadiness: 92,
       },
       localFolder: "Street Pulse - Urban Art Of The Streets",
       githubRepo: "Troublez905/Street-Pulse",
       owner: "Casper & Trouble",
-      updatedAt: "2026-12-01T13:30:00.000Z",
+      updatedAt: "2026-12-04T22:20:00.000Z",
       tasks: [
         {
           id: "sp-t1",
-          title: "Build TypeScript social feed & Wall Rank beta foundations",
+          title: "Build TypeScript social feed, Google OAuth, custom avatars & WallRanks beta",
           status: "done",
           priority: "high",
           createdAt: "2026-11-20T09:00:00.000Z",
-          completedAt: "2026-11-30T12:47:00.000Z",
+          completedAt: "2026-12-02T14:00:00.000Z",
         },
         {
           id: "sp-t2",
-          title: "Connect Wall Rank leaderboard scoring & artist profile cards",
-          status: "in_progress",
-          priority: "high",
-          createdAt: "2026-12-01T09:00:00.000Z",
+          title: "Upgrade landing Top #1 Spotlights, 3-col Top 5 WallRanks & Leaflet OpenStreetMap",
+          status: "done",
+          priority: "critical",
+          createdAt: "2026-12-02T14:00:00.000Z",
+          completedAt: "2026-12-04T21:40:00.000Z",
         },
         {
           id: "sp-t3",
-          title: "Add spot map submission flow & image optimization pipeline",
+          title: "Disable Vercel protection & ship /media-kit, legal pages, ROI telemetry & 35 Hamilton outreach targets",
+          status: "done",
+          priority: "high",
+          createdAt: "2026-12-04T21:30:00.000Z",
+          completedAt: "2026-12-04T22:20:00.000Z",
+        },
+        {
+          id: "sp-t4",
+          title: "Connect custom domain & add RESEND_API_KEY in Vercel env for live sponsor email alerts",
           status: "todo",
           priority: "medium",
-          createdAt: "2026-12-01T13:00:00.000Z",
+          createdAt: "2026-12-04T22:20:00.000Z",
         },
       ],
       improvements: [
         {
           id: "sp-i1",
-          title: "Add edge caching & WebP image compression for mural uploads",
-          detail: "Keep mobile street-art feeds fast on cellular connections.",
+          title: "Configure cloud R2/S3 bucket & custom domain (streetpulse.ca)",
+          detail: "Support high-volume mural galleries and branded custom domain links for sponsor outreach.",
           impact: "high",
           effort: "low",
-          status: "idea",
-          createdAt: "2026-12-01T13:30:00.000Z",
+          status: "planned",
+          createdAt: "2026-12-04T22:20:00.000Z",
         },
       ],
       recentAdditions: [
         {
+          id: "sp-a2",
+          title: "Public Launch Upgrade: Leaflet map, /media-kit, legal routes, ROI tracking & 35 Hamilton stores",
+          type: "deploy",
+          timestamp: "2026-12-04T22:20:00.000Z",
+          note: "See docs/bc-streetpulse-update-02.MD and docs/local-business-outreach-list.MD",
+        },
+        {
           id: "sp-a1",
-          title: "Updated Street Pulse workspace & TypeScript components",
+          title: "Upgraded Top #1 Spotlights, Top 5 WallRanks & Championship Podium",
           type: "code",
-          timestamp: "2026-12-01T13:30:00.000Z",
+          timestamp: "2026-12-02T14:00:00.000Z",
         },
       ],
     },
@@ -658,12 +683,23 @@ export function withSeedProjectLinks(state: DashboardState): DashboardState {
     ...state,
     projects: state.projects.map((project) => {
       const seeded = INITIAL_DASHBOARD_STATE.projects.find((item) => item.id === project.id);
+      const isStaleBrandedDashboard =
+        project.vercelProject === "branded-creations-dashboard" &&
+        project.id === "branded-dashboard";
+      const isStaleStreetPulse =
+        project.id === "street-pulse" &&
+        (project.vercelProject === "streetpulse-branded-creations" ||
+          project.liveUrl === "https://streetpulse-branded-creations.vercel.app/");
+
       return {
         ...project,
-        liveUrl: project.liveUrl ?? seeded?.liveUrl,
-        vercelProject: project.vercelProject === "branded-creations-dashboard" && project.id === "branded-dashboard"
-          ? seeded?.vercelProject
-          : project.vercelProject ?? seeded?.vercelProject,
+        liveUrl: isStaleStreetPulse
+          ? seeded?.liveUrl
+          : project.liveUrl ?? seeded?.liveUrl,
+        vercelProject:
+          isStaleBrandedDashboard || isStaleStreetPulse
+            ? seeded?.vercelProject
+            : project.vercelProject ?? seeded?.vercelProject,
       };
     }),
   };

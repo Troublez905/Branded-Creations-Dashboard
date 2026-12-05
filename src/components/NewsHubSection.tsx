@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  CheckCircle2,
   ExternalLink,
   Newspaper,
   Plus,
@@ -10,6 +11,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
+import { STUDIO_NEWS_UPDATES, type StudioUpdateChannel } from "@/lib/studio-updates";
 import type { NewsArticle, NewsTopic } from "@/lib/types";
 
 const DEFAULT_SYMBOLS = ["BTC", "ETH", "SOL"];
@@ -44,6 +46,7 @@ export function NewsHubSection({
   const [articles, setArticles] = useState<NewsArticle[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchFilter, setSearchFilter] = useState("");
+  const [studioFilter, setStudioFilter] = useState<"all" | StudioUpdateChannel>("all");
 
   const [view, setView] = useState<"feed" | "saved">("feed");
   const [saved, setSaved] = useState<NewsArticle[]>([]);
@@ -161,8 +164,127 @@ export function NewsHubSection({
       )
     : storyList;
 
+  const visibleStudioUpdates =
+    studioFilter === "all"
+      ? STUDIO_NEWS_UPDATES
+      : STUDIO_NEWS_UPDATES.filter((u) => u.channel === studioFilter);
+
   return (
     <div className="space-y-6">
+      {/* Branded Creations Internal Project News & Changelogs */}
+      <section className="rounded-2xl border border-[#C6FF00]/30 bg-[#10121A]/95 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="font-mono text-[11px] uppercase tracking-wider text-[#C6FF00]">
+              Studio Dispatch
+            </p>
+            <h2 className="text-base font-semibold text-white">
+              Branded Creations Project Updates
+            </h2>
+            <p className="text-xs text-zinc-400">
+              Latest shipped work across Street Pulse and Crown Capz / Street Art Battlegrounds
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                ["all", "All Updates"],
+                ["street-pulse", "Street Pulse Updates"],
+                ["battlegrounds", "Street Art Battlegrounds Updates"],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setStudioFilter(key)}
+                className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                  studioFilter === key
+                    ? "border-[#C6FF00] bg-[#C6FF00]/15 text-[#C6FF00]"
+                    : "border-zinc-800 bg-[#0B0D14] text-zinc-300 hover:border-zinc-600"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {visibleStudioUpdates.map((update) => {
+            const isStreetPulse = update.channel === "street-pulse";
+            return (
+              <article
+                key={update.id}
+                className="flex flex-col justify-between rounded-2xl border border-zinc-800 bg-[#0B0D14] p-4"
+              >
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 font-mono font-semibold ${
+                        isStreetPulse
+                          ? "bg-[#FFB800]/15 text-[#FFB800]"
+                          : "bg-[#00E5FF]/15 text-[#00E5FF]"
+                      }`}
+                    >
+                      {update.projectLabel}
+                    </span>
+                    <span className="font-mono text-zinc-400">
+                      {update.versionOrTag} • {update.date}
+                    </span>
+                  </div>
+                  <h3 className="mt-2.5 text-sm font-semibold text-white">{update.title}</h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">{update.summary}</p>
+                  <ul className="mt-3 space-y-1.5 border-t border-zinc-800/80 pt-3 text-xs text-zinc-300">
+                    {update.highlights.map((item) => (
+                      <li key={item} className="flex items-start gap-2">
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C6FF00]" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/70 pt-3 text-[11px]">
+                  <div className="flex items-center gap-3">
+                    {update.linkUrl && (
+                      <a
+                        href={update.linkUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 font-medium text-[#00E5FF] hover:underline"
+                      >
+                        Open Live <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                    {update.docRef && (
+                      <span className="font-mono text-zinc-500">{update.docRef}</span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSendArticleToPrompt({
+                        id: update.id,
+                        title: `[${update.projectLabel}] ${update.title}`,
+                        url: update.linkUrl || "https://streetpulse-sooty.vercel.app/",
+                        source: update.projectLabel,
+                        category: isStreetPulse ? "Tech" : "Game Dev",
+                        publishedAt: update.date,
+                        summary: update.summary,
+                      })
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#FF2A85]/15 px-2.5 py-1 font-medium text-[#FF2A85] transition hover:bg-[#FF2A85]/25"
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    Turn into Prompt
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
       <section className="rounded-xl border border-zinc-800 bg-[#10121A] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div><h2 className="font-semibold text-white">Market Pulse</h2><p aria-live="polite" className="text-xs text-zinc-400">{marketState}</p></div>
